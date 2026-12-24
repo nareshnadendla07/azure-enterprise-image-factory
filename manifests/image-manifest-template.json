@@ -1,0 +1,19 @@
+﻿{
+  "imageName": "",
+  "imageVersion": "",
+  "imageProfile": "",
+  "sourceImage": {
+    "publisher": "",
+    "offer": "",
+    "sku": "",
+    "version": ""
+  },
+  "azureRegion": "",
+  "galleryName": "",
+  "imageDefinitionName": "",
+  "buildDateUtc": "",
+  "pipelineBuildId": "",
+  "sourceCommit": "",
+  "approvedBy": "",
+  "validationStatus": ""
+}
