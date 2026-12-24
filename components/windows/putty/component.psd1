@@ -27,6 +27,7 @@
 
     Package = @{
         SourceType        = 'AzureStorage'
+        SelectionSources = @('AzureStorage')
         Container         = 'installers'
         BlobName          = 'putty-64bit-0.83-installer.msi'
         ExpectedPublisher = 'Simon Tatham'

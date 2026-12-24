@@ -58,9 +58,12 @@ try {
     }
 
     if ($component.Validation.RequireScriptHash) {
+        $expectedHash = [string]$component.Package['Sha256']
+        if ([string]::IsNullOrWhiteSpace($expectedHash)) { throw 'Package.Sha256 is required for script hash validation.' }
+
         Assert-ImageFactoryFileHash `
             -Path $scriptPath `
-            -ExpectedSha256 $component.Package.Sha256 |
+            -ExpectedSha256 $expectedHash |
         Out-Null
     }
 

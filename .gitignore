@@ -1,0 +1,5 @@
+# Local environment and selection data
+/.env
+/.env.*
+!/.env.example
+/artifact-selection.local.psd1

@@ -145,7 +145,7 @@ try {
     #
     Assert-ImageFactoryFileHash `
         -Path $executablePath `
-        -ExpectedSha256 $component.Package.Sha256 |
+        -ExpectedSha256 $component.Package['Sha256'] |
     Out-Null
 
     #

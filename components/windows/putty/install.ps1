@@ -27,6 +27,8 @@ param(
     [switch]$KeepInstallationFiles
 )
 
+
+
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
@@ -36,6 +38,56 @@ Import-Module ImageFactory.Component `
 try {
     $component = Import-ImageFactoryComponent `
         -ManifestPath $ManifestPath
+
+    # Capture the selected release and validation inputs once.
+    $selectedVersion = $null
+    $validationInputs = $null
+    if (-not [string]::IsNullOrWhiteSpace($env:IMAGE_FACTORY_ARTIFACT_SELECTION) -and
+        $component.Package -is [hashtable] -and
+        $component.Package.ContainsKey('SelectionSources') -and
+        $component.Package.SelectionSources) {
+        $selectedVersion = [string]$component.Release.Version
+        function ConvertTo-PuttyInstallComparableVersion {
+            param([string]$Value)
+            if ($Value -notmatch '^\d+(\.\d+){1,3}$') { throw 'Version must have two to four numeric components.' }
+            $parsed = ConvertTo-ImageFactoryVersion -Value $Value
+            return ('{0}.{1}.{2}.{3}' -f $parsed.Major, $parsed.Minor, [Math]::Max(0, $parsed.Build), [Math]::Max(0, $parsed.Revision))
+        }
+        $selectedComparable = ConvertTo-PuttyInstallComparableVersion $selectedVersion
+        $floorComparable = ConvertTo-PuttyInstallComparableVersion ([string]$component.Validation.MinimumVersion)
+        Assert-ImageFactoryMinimumVersion -Name 'Selected PuTTY' -ActualVersion $selectedComparable -MinimumVersion $floorComparable | Out-Null
+        $validationInputs = @{
+            MinimumVersion = [string]$component.Validation.MinimumVersion
+            ExpectedProductName = [string]$component.Validation.ExpectedProductName
+            ExpectedExecutable = [string]$component.Validation.ExpectedExecutable
+            RequireSignature = [bool]$component.Validation.RequireSignature
+            ExpectedPublisher = [string]$component.Validation.ExpectedPublisher
+            RequireShortcut = [bool]$component.Validation.RequireShortcut
+            InstallDirectory = [string]$component.Installation.InstallDirectory
+            ShortcutPath = [string]$component.Installation.ShortcutPath
+        }
+    }
+    function New-PuttyValidationParameters {
+        $parameters = @{ ManifestPath = $ManifestPath }
+        if ($null -ne $selectedVersion) {
+            $parameters.ComponentSnapshot = [pscustomobject]@{
+                Validation = @{
+                    MinimumVersion = $validationInputs.MinimumVersion
+                    ExpectedProductName = $validationInputs.ExpectedProductName
+                    ExpectedExecutable = $validationInputs.ExpectedExecutable
+                    RequireSignature = $validationInputs.RequireSignature
+                    ExpectedPublisher = $validationInputs.ExpectedPublisher
+                    RequireShortcut = $validationInputs.RequireShortcut
+                }
+                Installation = @{
+                    InstallDirectory = $validationInputs.InstallDirectory
+                    ShortcutPath = $validationInputs.ShortcutPath
+                }
+            }
+            $parameters.ExpectedMinimumVersion = $selectedVersion
+        }
+        return $parameters
+    }
 
     Write-ImageFactoryLog `
         -Level INFO `
@@ -50,9 +102,7 @@ try {
                     $component.ManifestDirectory `
                     $component.Scripts.Validate
             ) `
-            -Parameters @{
-                ManifestPath = $ManifestPath
-            }
+            -Parameters (New-PuttyValidationParameters)
 
         if ($isCompliant) {
             Write-ImageFactoryLog `
@@ -73,7 +123,7 @@ try {
     if (
         $component.Behaviour.FailOnMissingHash -and
         [string]::IsNullOrWhiteSpace(
-            [string]$component.Package.Sha256
+            [string]$component.Package['Sha256']
         )
     ) {
         throw (
@@ -98,7 +148,7 @@ try {
         -DestinationDirectory (
             $component.Installation.WorkingDirectory
         ) `
-        -ExpectedSha256 $component.Package.Sha256 `
+        -ExpectedSha256 $component.Package['Sha256'] `
         -ExpectedPublisher (
             $component.Package.ExpectedPublisher
         ) `
@@ -180,9 +230,7 @@ try {
                     $component.ManifestDirectory `
                     $component.Scripts.Validate
             ) `
-            -Parameters @{
-                ManifestPath = $ManifestPath
-            } |
+            -Parameters (New-PuttyValidationParameters) |
         Out-Null
     }
 

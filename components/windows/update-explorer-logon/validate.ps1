@@ -60,7 +60,7 @@ try {
     if ($component.Validation.RequireScriptHash) {
         Assert-ImageFactoryFileHash `
             -Path $scriptPath `
-            -ExpectedSha256 $component.Package.Sha256 |
+            -ExpectedSha256 $component.Package['Sha256'] |
         Out-Null
     }
 

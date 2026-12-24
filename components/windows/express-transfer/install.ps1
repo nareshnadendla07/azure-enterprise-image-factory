@@ -76,7 +76,7 @@ try {
     if (
         $component.Behaviour.FailOnMissingHash -and
         [string]::IsNullOrWhiteSpace(
-            [string]$component.Package.Sha256
+            [string]$component.Package['Sha256']
         )
     ) {
         throw (
@@ -106,7 +106,7 @@ try {
         ContainerName        = $component.Package.Container
         BlobName             = $component.Package.BlobName
         DestinationDirectory = $component.Installation.WorkingDirectory
-        ExpectedSha256       = $component.Package.Sha256
+        ExpectedSha256       = $component.Package['Sha256']
         Force                = $true
     }
 

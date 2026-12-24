@@ -32,6 +32,12 @@
         RebootRequired    = $false
     }
 
+Scripts = @{
+        Install = 'install.ps1'
+        Validate = 'validate.ps1'
+        Uninstall = 'uninstall.ps1'
+    }
+
     Behaviour = @{
         ValidateAfterInstall = $true
         CleanupPackage       = $true

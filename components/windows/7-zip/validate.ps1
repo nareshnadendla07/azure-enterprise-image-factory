@@ -13,8 +13,13 @@ param(
     [ValidateNotNullOrEmpty()]
     [string]$ManifestPath = (
         Join-Path $PSScriptRoot 'component.psd1'
-    )
+    ),
+    [Parameter()]
+    [object]$ComponentSnapshot,
+    [Parameter()]
+    [string]$ExpectedMinimumVersion = ''
 )
+
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -22,8 +27,34 @@ $ErrorActionPreference = 'Stop'
 Import-Module ImageFactory.Component -ErrorAction Stop
 
 try {
-    $component = Import-ImageFactoryComponent `
-        -ManifestPath $ManifestPath
+    if ($PSBoundParameters.ContainsKey('ComponentSnapshot')) { if ($null -eq $ComponentSnapshot) { throw 'Component snapshot is null.' }; $component = $ComponentSnapshot } else { $component = Import-ImageFactoryComponent -ManifestPath $ManifestPath }
+    $useSelectedVersion = $PSBoundParameters.ContainsKey('ExpectedMinimumVersion')
+    if (
+        -not $useSelectedVersion -and
+        -not $PSBoundParameters.ContainsKey('ComponentSnapshot') -and
+        -not [string]::IsNullOrWhiteSpace($env:IMAGE_FACTORY_ARTIFACT_SELECTION) -and
+        $component.Package.ContainsKey('SelectionSources') -and
+        $component.Package.SelectionSources
+    ) {
+        $ExpectedMinimumVersion = [string]$component.Release.Version
+        $useSelectedVersion = $true
+    }
+    if ($useSelectedVersion) {
+        if ($ExpectedMinimumVersion -notmatch '^\d+(?:\.\d+){0,3}$') {
+            throw 'Expected version must have one to four numeric components.'
+        }
+        function ConvertTo-7ZipComparableVersion {
+            param([string]$Value)
+            $parsed = ConvertTo-ImageFactoryVersion -Value $Value
+            return ('{0}.{1}.{2}.{3}' -f $parsed.Major, $parsed.Minor,
+                [Math]::Max(0, $parsed.Build), [Math]::Max(0, $parsed.Revision))
+        }
+        $minimumVersion = ConvertTo-7ZipComparableVersion $ExpectedMinimumVersion
+        $configuredFloor = ConvertTo-7ZipComparableVersion $component.Validation.MinimumVersion
+        Assert-ImageFactoryMinimumVersion -Name 'Selected 7-Zip' -ActualVersion $minimumVersion -MinimumVersion $configuredFloor | Out-Null
+    } else {
+        $minimumVersion = $component.Validation.MinimumVersion
+    }
 
     Write-ImageFactoryLog `
         -Level INFO `
@@ -64,8 +95,8 @@ try {
 
     Assert-ImageFactoryMinimumVersion `
         -Name $component.Component.DisplayName `
-        -ActualVersion $installation.DisplayVersion `
-        -MinimumVersion $component.Validation.MinimumVersion |
+        -ActualVersion $(if ($useSelectedVersion) { ConvertTo-7ZipComparableVersion $installation.DisplayVersion } else { $installation.DisplayVersion }) `
+        -MinimumVersion $minimumVersion |
     Out-Null
 
     $sevenZipExecutable = (
@@ -92,8 +123,8 @@ try {
 
     Assert-ImageFactoryMinimumVersion `
         -Name '7z.exe' `
-        -ActualVersion $fileVersion `
-        -MinimumVersion $component.Validation.MinimumVersion |
+        -ActualVersion $(if ($useSelectedVersion) { ConvertTo-7ZipComparableVersion $fileVersion } else { $fileVersion }) `
+        -MinimumVersion $minimumVersion |
     Out-Null
 
     if ($component.Validation.RequireSignature) {

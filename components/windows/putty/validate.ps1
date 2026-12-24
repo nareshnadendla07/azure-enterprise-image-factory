@@ -13,8 +13,14 @@ param(
     [ValidateNotNullOrEmpty()]
     [string]$ManifestPath = (
         Join-Path $PSScriptRoot 'component.psd1'
-    )
+    ),
+    [Parameter()]
+    [object]$ComponentSnapshot,
+    [Parameter()]
+    [string]$ExpectedMinimumVersion = ''
 )
+
+
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -23,8 +29,35 @@ Import-Module ImageFactory.Component `
     -ErrorAction Stop
 
 try {
-    $component = Import-ImageFactoryComponent `
-        -ManifestPath $ManifestPath
+    if ($PSBoundParameters.ContainsKey('ComponentSnapshot')) {
+        if ($null -eq $ComponentSnapshot) { throw 'Component snapshot is null.' }
+        $component = $ComponentSnapshot
+    } else {
+        $component = Import-ImageFactoryComponent -ManifestPath $ManifestPath
+    }
+    $useSelectedVersion = $PSBoundParameters.ContainsKey('ExpectedMinimumVersion')
+    if (-not $useSelectedVersion -and
+        -not $PSBoundParameters.ContainsKey('ComponentSnapshot') -and
+        -not [string]::IsNullOrWhiteSpace($env:IMAGE_FACTORY_ARTIFACT_SELECTION) -and
+        $component.Package -is [hashtable] -and
+        $component.Package.ContainsKey('SelectionSources') -and
+        $component.Package.SelectionSources) {
+        $ExpectedMinimumVersion = [string]$component.Release.Version
+        $useSelectedVersion = $true
+    }
+    function ConvertTo-PuttyComparableVersion {
+        param([string]$Value)
+        if ($Value -notmatch '^\d+(\.\d+){1,3}$') { throw 'Version must have two to four numeric components.' }
+        $parsed = ConvertTo-ImageFactoryVersion -Value $Value
+        return ('{0}.{1}.{2}.{3}' -f $parsed.Major, $parsed.Minor, [Math]::Max(0, $parsed.Build), [Math]::Max(0, $parsed.Revision))
+    }
+    $minimumVersion = [string]$component.Validation.MinimumVersion
+    if ($useSelectedVersion) {
+        $selectedComparable = ConvertTo-PuttyComparableVersion $ExpectedMinimumVersion
+        $floorComparable = ConvertTo-PuttyComparableVersion $minimumVersion
+        Assert-ImageFactoryMinimumVersion -Name 'Selected PuTTY' -ActualVersion $selectedComparable -MinimumVersion $floorComparable | Out-Null
+        $minimumVersion = $selectedComparable
+    }
 
     Write-ImageFactoryLog `
         -Level INFO `
@@ -59,12 +92,13 @@ try {
         )
     }
 
+    $actualVersion = [string]$installation.DisplayVersion
+    if ($useSelectedVersion) { $actualVersion = ConvertTo-PuttyComparableVersion $actualVersion }
+
     Assert-ImageFactoryMinimumVersion `
         -Name $installation.DisplayName `
-        -ActualVersion $installation.DisplayVersion `
-        -MinimumVersion (
-            $component.Validation.MinimumVersion
-        ) |
+        -ActualVersion $actualVersion `
+        -MinimumVersion $minimumVersion |
     Out-Null
 
     $puttyPath = Join-Path `

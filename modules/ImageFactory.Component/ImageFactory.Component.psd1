@@ -25,6 +25,7 @@
         'Assert-ImageFactorySignature'
         'Connect-ImageFactoryAzure'
         'Get-ImageFactoryArtifact'
+        'Get-ImageFactoryS3Artifact'
         'Import-ImageFactoryComponent'
         'Invoke-ImageFactoryProcess'
         'Invoke-ImageFactoryValidation'

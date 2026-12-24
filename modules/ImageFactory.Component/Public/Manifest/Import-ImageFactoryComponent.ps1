@@ -87,6 +87,13 @@ function Import-ImageFactoryComponent {
         throw "Scripts section is missing required property 'Uninstall'."
     }
 
+    foreach ($scriptName in @('Install', 'Validate', 'Uninstall')) {
+        if ($component.Scripts[$scriptName] -isnot [string] -or [string]::IsNullOrWhiteSpace($component.Scripts[$scriptName])) {
+            throw "Scripts.$scriptName must be a non-empty string."
+        }
+    }
+    if (-not [string]::IsNullOrWhiteSpace($env:IMAGE_FACTORY_ARTIFACT_SELECTION)) { Update-ImageFactoryArtifactSelection -Component $component -SelectionPath $env:IMAGE_FACTORY_ARTIFACT_SELECTION }
+    
     [PSCustomObject]@{
         ManifestPath = (
             Resolve-Path `
@@ -106,10 +113,10 @@ function Import-ImageFactoryComponent {
         Component     = $component.Component
         Release       = $component.Release
         Platforms     = @($component.SupportedPlatforms)
-        Package       = $component.Package
-        Installation  = $component.Installation
-        Configuration = $component.Configuration
-        Validation    = $component.Validation
+        Package       = $component['Package']
+        Installation  = $component['Installation']
+        Configuration = $component['Configuration']
+        Validation    = $component['Validation']
         Scripts       = $component.Scripts
         Behaviour     = $component.Behaviour
         Raw            = $component

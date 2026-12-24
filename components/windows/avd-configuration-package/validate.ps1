@@ -89,7 +89,7 @@ try {
     }
 
     if ([string]::IsNullOrWhiteSpace(
-        [string]$component.Package.Sha256
+        [string]$component.Package['Sha256']
     )) {
         throw 'Approved package SHA-256 is not configured.'
     }
@@ -99,7 +99,7 @@ try {
     #
     Assert-ImageFactoryFileHash `
         -Path $zipPath `
-        -ExpectedSha256 $component.Package.Sha256 |
+        -ExpectedSha256 $component.Package['Sha256'] |
     Out-Null
 
     #

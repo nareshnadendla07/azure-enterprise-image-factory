@@ -24,6 +24,7 @@
     )
 
     Package = @{
+        SelectionSources = @('AzureStorage')
         SourceType        = 'AzureStorage'
         Container         = 'installers'
         BlobName          = '7z2409-x64.msi'

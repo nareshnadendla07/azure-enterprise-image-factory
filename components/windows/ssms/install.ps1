@@ -5,3 +5,4 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
 # TODO: Implement applications\ssms\install.ps1
+throw "Component lifecycle is not implemented: $PSCommandPath"

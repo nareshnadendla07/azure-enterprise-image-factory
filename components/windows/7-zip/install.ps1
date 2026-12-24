@@ -27,6 +27,8 @@ param(
     [switch]$KeepInstallationFiles
 )
 
+
+
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
@@ -35,6 +37,50 @@ Import-Module ImageFactory.Component -ErrorAction Stop
 try {
     $component = Import-ImageFactoryComponent `
         -ManifestPath $ManifestPath
+
+    # Capture the selected release and the validation inputs once.
+    $selectedVersion = $null
+    $validationInputs = $null
+    if (-not [string]::IsNullOrWhiteSpace($env:IMAGE_FACTORY_ARTIFACT_SELECTION) -and
+        $component.Package -is [hashtable] -and
+        $component.Package.ContainsKey('SelectionSources') -and
+        $component.Package['SelectionSources']) {
+        $selectedVersion = [string]$component.Release.Version
+        function ConvertTo-7ZipComparableVersion {
+            param([string]$Value)
+            if ($Value -notmatch '^\d+(\.\d+){0,3}$') { throw 'Version must have one to four numeric components.' }
+            $parsed = ConvertTo-ImageFactoryVersion -Value $Value
+            return ('{0}.{1}.{2}.{3}' -f $parsed.Major, $parsed.Minor, [Math]::Max(0, $parsed.Build), [Math]::Max(0, $parsed.Revision))
+        }
+        $selectedComparable = ConvertTo-7ZipComparableVersion $selectedVersion
+        $floorComparable = ConvertTo-7ZipComparableVersion ([string]$component.Validation.MinimumVersion)
+        Assert-ImageFactoryMinimumVersion -Name 'Selected 7-Zip' -ActualVersion $selectedComparable -MinimumVersion $floorComparable | Out-Null
+        $validationInputs = @{
+            DisplayName = [string]$component.Component.DisplayName
+            AllowSideBySide = [bool]$component.Behaviour.AllowSideBySide
+            MinimumVersion = [string]$component.Validation.MinimumVersion
+            ExecutableCandidates = @($component.Validation.ExecutableCandidates | ForEach-Object { [string]$_ })
+            RequireSignature = [bool]$component.Validation.RequireSignature
+            ExpectedPublisher = [string]$component.Validation.ExpectedPublisher
+        }
+    }
+    function New-7ZipValidationParameters {
+        $parameters = @{ ManifestPath = $ManifestPath }
+        if ($null -ne $selectedVersion) {
+            $parameters.ComponentSnapshot = [pscustomobject]@{
+                Component = @{ DisplayName = $validationInputs.DisplayName }
+                Behaviour = @{ AllowSideBySide = $validationInputs.AllowSideBySide }
+                Validation = @{
+                    MinimumVersion = $validationInputs.MinimumVersion
+                    ExecutableCandidates = @($validationInputs.ExecutableCandidates | ForEach-Object { $_ })
+                    RequireSignature = $validationInputs.RequireSignature
+                    ExpectedPublisher = $validationInputs.ExpectedPublisher
+                }
+            }
+            $parameters.ExpectedMinimumVersion = $selectedVersion
+        }
+        return $parameters
+    }
 
     Write-ImageFactoryLog `
         -Level INFO `
@@ -52,9 +98,7 @@ try {
                     $component.ManifestDirectory `
                     $component.Scripts.Validate
             ) `
-            -Parameters @{
-                ManifestPath = $ManifestPath
-            }
+            -Parameters (New-7ZipValidationParameters)
 
         if ($isCompliant) {
             Write-ImageFactoryLog `
@@ -72,7 +116,7 @@ try {
     if (
         $component.Behaviour.FailOnMissingHash -and
         [string]::IsNullOrWhiteSpace(
-            [string]$component.Package.Sha256
+            [string]$component.Package['Sha256']
         )
     ) {
         throw (
@@ -97,7 +141,7 @@ try {
         -DestinationDirectory (
             $component.Installation.WorkingDirectory
         ) `
-        -ExpectedSha256 $component.Package.Sha256 `
+        -ExpectedSha256 $component.Package['Sha256'] `
         -ExpectedPublisher $component.Package.ExpectedPublisher `
         -Force
 
@@ -119,9 +163,7 @@ try {
                     $component.ManifestDirectory `
                     $component.Scripts.Validate
             ) `
-            -Parameters @{
-                ManifestPath = $ManifestPath
-            } |
+            -Parameters (New-7ZipValidationParameters) |
         Out-Null
     }
 

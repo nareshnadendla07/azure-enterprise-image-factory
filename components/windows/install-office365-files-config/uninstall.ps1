@@ -42,7 +42,7 @@ try {
     Assert-ImageFactoryAdministrator
 
     $uninstallProperty = (
-        $component.Installation.PSObject.Properties[
+        $component.Installation[
             'UninstallConfigurationRelativePath'
         ]
     )
@@ -50,7 +50,7 @@ try {
     if (
         $null -eq $uninstallProperty -or
         [string]::IsNullOrWhiteSpace(
-            [string]$uninstallProperty.Value
+            [string]$uninstallProperty
         )
     ) {
         throw (

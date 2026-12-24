@@ -73,7 +73,7 @@ try {
     if (
         $component.Behaviour.FailOnMissingHash -and
         [string]::IsNullOrWhiteSpace(
-            [string]$component.Package.Sha256
+            [string]$component.Package['Sha256']
         )
     ) {
         throw 'Package SHA-256 has not been approved.'
@@ -96,7 +96,7 @@ try {
         -DestinationDirectory (
             $component.Installation.WorkingDirectory
         ) `
-        -ExpectedSha256 $component.Package.Sha256 `
+        -ExpectedSha256 $component.Package['Sha256'] `
         -ExpectedPublisher (
             $component.Package.ExpectedPublisher
         ) `
